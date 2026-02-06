@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -10,6 +11,7 @@
             padding: 0;
             box-sizing: border-box;
         }
+
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
             background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
@@ -19,6 +21,7 @@
             justify-content: center;
             color: white;
         }
+
         .container {
             text-align: center;
             padding: 40px;
@@ -28,6 +31,7 @@
             border: 1px solid rgba(255, 255, 255, 0.2);
             max-width: 400px;
         }
+
         .spinner {
             width: 50px;
             height: 50px;
@@ -37,17 +41,23 @@
             animation: spin 1s linear infinite;
             margin: 0 auto 20px;
         }
+
         @keyframes spin {
-            to { transform: rotate(360deg); }
+            to {
+                transform: rotate(360deg);
+            }
         }
+
         h1 {
             font-size: 24px;
             margin-bottom: 10px;
         }
+
         p {
             color: rgba(255, 255, 255, 0.7);
             margin-bottom: 20px;
         }
+
         .error {
             background: rgba(255, 82, 82, 0.2);
             border: 1px solid rgba(255, 82, 82, 0.5);
@@ -56,10 +66,12 @@
             margin-top: 20px;
             display: none;
         }
+
         .manual-link {
             display: none;
             margin-top: 20px;
         }
+
         .manual-link a {
             color: #00d4ff;
             text-decoration: none;
@@ -69,29 +81,40 @@
             display: inline-block;
             transition: all 0.3s ease;
         }
+
         .manual-link a:hover {
             background: #00d4ff;
             color: #1a1a2e;
         }
+
         .success {
             color: #00ff88;
         }
+
+        .platform-info {
+            margin-top: 15px;
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.5);
+        }
     </style>
 </head>
+
 <body>
     <div class="container">
         <div class="spinner" id="spinner"></div>
         <h1 id="title">Redirecting to App...</h1>
         <p id="message">Please wait while we complete the authentication.</p>
-        
+
         <div class="error" id="error">
             <p>Unable to open the app automatically.</p>
         </div>
-        
+
         <div class="manual-link" id="manualLink">
             <p>Click below to open the app:</p>
             <a href="#" id="appLink">Open Trading App</a>
         </div>
+
+        <div class="platform-info" id="platformInfo"></div>
     </div>
 
     <script>
@@ -102,22 +125,70 @@
                 authCode: params.get('auth_code') || params.get('code'),
                 state: params.get('state'),
                 error: params.get('error'),
-                errorDescription: params.get('error_description')
+                errorDescription: params.get('error_description'),
+                // Check for web redirect info stored in state or localStorage
+                webPort: localStorage.getItem('fyers_web_port'),
+                platform: params.get('platform') || localStorage.getItem('fyers_platform')
             };
         }
 
-        // Build app deep link URL
-        function buildAppUrl(params) {
+        // Build app deep link URL (for mobile)
+        function buildMobileAppUrl(params) {
             const appScheme = 'mytradingapp://fyers/callback';
             const queryParams = new URLSearchParams();
-            
+
             if (params.authCode) queryParams.set('auth_code', params.authCode);
             if (params.state) queryParams.set('state', params.state);
             if (params.error) queryParams.set('error', params.error);
             if (params.errorDescription) queryParams.set('error_description', params.errorDescription);
-            
+
             const queryString = queryParams.toString();
             return queryString ? `${appScheme}?${queryString}` : appScheme;
+        }
+
+        // Build web redirect URL (for Flutter web)
+        function buildWebAppUrl(params, port) {
+            const baseUrl = `http://localhost:${port}`;
+            const path = '/oauth-callback';
+            const queryParams = new URLSearchParams();
+
+            if (params.authCode) queryParams.set('auth_code', params.authCode);
+            if (params.state) queryParams.set('state', params.state);
+            if (params.error) queryParams.set('error', params.error);
+            if (params.errorDescription) queryParams.set('error_description', params.errorDescription);
+
+            const queryString = queryParams.toString();
+            return queryString ? `${baseUrl}${path}?${queryString}` : `${baseUrl}${path}`;
+        }
+
+        // Detect if request is from web browser (vs mobile webview)
+        function detectPlatform() {
+            const userAgent = navigator.userAgent.toLowerCase();
+            const isMobile = /android|iphone|ipad|ipod|mobile/.test(userAgent);
+            const isWebView = /wv|webview/.test(userAgent);
+
+            // Check if we have stored web port (set by Flutter web app before redirect)
+            const storedPort = localStorage.getItem('fyers_web_port');
+            if (storedPort) {
+                return { type: 'web', port: storedPort };
+            }
+
+            // Check URL parameter
+            const urlParams = new URLSearchParams(window.location.search);
+            const platformParam = urlParams.get('platform');
+            const portParam = urlParams.get('web_port');
+
+            if (platformParam === 'web' && portParam) {
+                return { type: 'web', port: portParam };
+            }
+
+            // Fallback: assume mobile if on mobile device, otherwise web
+            if (isMobile && !isWebView) {
+                return { type: 'mobile' };
+            }
+
+            // Default to web with standard Flutter dev port
+            return { type: 'web', port: '60389' }; // Default Flutter web debug port
         }
 
         // Show error state
@@ -130,40 +201,53 @@
         }
 
         // Show success and manual link
-        function showManualLink(appUrl) {
+        function showManualLink(appUrl, platformType) {
             document.getElementById('spinner').style.display = 'none';
             document.getElementById('title').textContent = 'Authentication Complete';
             document.getElementById('title').classList.add('success');
             document.getElementById('message').textContent = 'If the app did not open automatically:';
             document.getElementById('manualLink').style.display = 'block';
             document.getElementById('appLink').href = appUrl;
+            document.getElementById('platformInfo').textContent = `Platform: ${platformType}`;
         }
 
         // Main function
         function handleCallback() {
             const params = getUrlParams();
-            
+
             // Check for errors from Fyers
             if (params.error) {
                 showError(params.errorDescription || params.error);
                 return;
             }
-            
+
             // Check if we have auth code
             if (!params.authCode) {
                 showError('No authorization code received. Please try logging in again.');
                 return;
             }
-            
-            // Build the app URL
-            const appUrl = buildAppUrl(params);
-            
-            // Try to open the app
+
+            // Detect platform
+            const platform = detectPlatform();
+            let appUrl;
+
+            if (platform.type === 'web') {
+                // Redirect to Flutter web app
+                appUrl = buildWebAppUrl(params, platform.port);
+                document.getElementById('platformInfo').textContent = `Redirecting to web app on port ${platform.port}...`;
+            } else {
+                // Use mobile deep link
+                appUrl = buildMobileAppUrl(params);
+            }
+
+            console.log('Redirecting to:', appUrl);
+
+            // Try to redirect
             window.location.href = appUrl;
-            
+
             // After a short delay, show manual link as fallback
             setTimeout(() => {
-                showManualLink(appUrl);
+                showManualLink(appUrl, platform.type);
             }, 2000);
         }
 
@@ -171,4 +255,5 @@
         document.addEventListener('DOMContentLoaded', handleCallback);
     </script>
 </body>
+
 </html>
