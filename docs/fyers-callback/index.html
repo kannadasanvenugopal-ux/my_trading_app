@@ -189,8 +189,8 @@
                 return { type: 'mobile' };
             }
 
-            // Default to web with standard Flutter dev port
-            return { type: 'web', port: '60389' }; // Default Flutter web debug port
+            // Default to web with fixed Flutter dev port
+            return { type: 'web', port: '5000' }; // Fixed port for Flutter web
         }
 
         // Show error state
