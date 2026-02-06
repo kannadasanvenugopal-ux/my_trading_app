@@ -147,9 +147,11 @@
         }
 
         // Build web redirect URL (for Flutter web)
+        // Flutter web uses hash-based routing by default
         function buildWebAppUrl(params, port) {
             const baseUrl = `http://localhost:${port}`;
-            const path = '/oauth-callback';
+            // Use hash-based routing for Flutter web (/#/path)
+            const path = '/#/oauth-callback';
             const queryParams = new URLSearchParams();
 
             if (params.authCode) queryParams.set('auth_code', params.authCode);
